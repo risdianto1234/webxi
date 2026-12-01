@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CBT Exam Guard Pro - Pemrograman Web</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body, html {
+      font-family: 'Inter', sans-serif;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .admin-selectable {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+      user-select: text;
+    }
+
+    @media print {
+      body:not(.admin-printing) * { visibility: hidden !important; }
+      body:not(.admin-printing)::before {
+        content: "DILARANG MENCETAK ATAU MEMOTRET SOAL UJIAN!";
+        visibility: visible;
+        font-size: 24px;
+        font-weight: bold;
+        color: red;
+        text-align: center;
+        display: block;
+        margin-top: 50px;
+      }
+    }
+
+    .watermark-bg {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(15, 23, 42, 0.015),
+        rgba(15, 23, 42, 0.015) 110px,
+        rgba(37, 99, 235, 0.03) 110px,
+        rgba(37, 99, 235, 0.03) 220px
+      );
+    }
+
+    @keyframes pulse-red {
+      0%, 100% { opacity: 0.96; }
+      50% { opacity: 1; }
+    }
+    .security-overlay { animation: pulse-red 1.6s infinite; }
+
+    .question-watermark-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      overflow: hidden;
+    }
+
+    .moving-watermark {
+      position: absolute;
+      font-weight: 900;
+      font-size: 1.15rem;
+      color: rgba(220, 38, 38, 0.14);
+      white-space: nowrap;
+      transform: rotate(-12deg);
+      transition: top 0.9s ease-in-out, left 0.9s ease-in-out;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      user-select: none;
+    }
+
+    .camera-blind-active {
+      filter: blur(25px) brightness(0.2) !important;
+      transition: filter 0.2s ease;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased watermark-bg">
+
+  <!-- TOAST NOTIFIKASI -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-sm w-full bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3 transition-all">
+    <i id="toastIcon" data-lucide="info" class="w-5 h-5 text-blue-400 flex-shrink-0"></i>
+    <p id="toastMessage" class="text-xs font-medium flex-grow"></p>
+    <button type="button" onclick="hideToast()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+      <i data-lucide="x" class="w-4 h-4"></i>
+    </button>
+  </div>
+
+  <!-- SECURITY OVERLAY MODAL -->
+  <div id="securityScreen" class="fixed inset-0 bg-slate-950/95 z-50 hidden flex-col items-center justify-center p-6 text-center text-white security-overlay backdrop-blur-md">
+    <div class="bg-red-950/60 p-8 rounded-2xl border border-red-500/40 max-w-md w-full shadow-2xl">
+      <div class="w-16 h-16 bg-red-600/20 text-red-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/40">
+        <i data-lucide="shield-alert" class="w-10 h-10"></i>
+      </div>
+      <h2 class="text-2xl font-bold text-red-400 mb-2">PELANGGARAN DETEKSI!</h2>
+      <p id="securityReason" class="text-slate-200 text-sm mb-6 leading-relaxed">Terdeteksi upaya pindah layar, keluar layar penuh, atau pintasan terlarang selama ujian.</p>
+      <div class="bg-red-950/80 rounded-xl p-4 mb-6 border border-red-800/60">
+        <p class="text-xs text-red-300 uppercase tracking-wider font-semibold mb-1">Sisa Kesempatan (Strike)</p>
+        <span id="strikeCounter" class="text-3xl font-extrabold text-red-400">3 / 3</span>
+      </div>
+      <button type="button" onclick="resumeExam()" class="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2">
+        <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+        Kembali ke Ujian &amp; Fullscreen
+      </button>
+    </div>
+  </div>
+
+  <!-- CONTAINER UTAMA -->
+  <div id="app" class="flex-grow flex flex-col">
+
+    <!-- TOP NAV -->
+    <nav id="roleNav" class="bg-slate-900 text-white px-4 sm:px-6 py-3 flex justify-between items-center text-xs shadow-md sticky top-0 z-30">
+      <div class="flex items-center gap-2.5 font-bold tracking-wide">
+        <div class="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center">
+          <i data-lucide="shield" class="w-4 h-4 text-blue-400"></i>
+        </div>
+        <span>CBT EXAM GUARD PRO</span>
+      </div>
+      <div class="flex items-center gap-1 bg-slate-800 p-1 rounded-xl border border-slate-700">
+        <button type="button" id="btnRoleStudent" onclick="switchRole('student')" class="px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow">
+          Portal Siswa
+        </button>
+        <button type="button" id="btnRoleAdmin" onclick="switchRole('admin')" class="px-3 py-1.5 rounded-lg font-semibold transition text-slate-300 hover:text-white">
+          Portal Admin
+        </button>
+      </div>
+    </nav>
+
+    <!-- LOGIN SISWA -->
+    <section id="loginSection" class="flex-grow flex items-center justify-center p-4 sm:p-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-md w-full border border-slate-200">
+        <div class="text-center mb-6">
+          <div class="w-14 h-14 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md shadow-blue-500/25">
+            <i data-lucide="graduation-cap" class="w-8 h-8"></i>
+          </div>
+          <h1 class="text-2xl font-bold text-slate-800">Login Peserta Ujian</h1>
+          <p class="text-xs text-slate-500 mt-1">Pemrograman Web (50 Soal - 30 Menit)</p>
+        </div>
+
+        <div class="bg-red-50 border border-red-200 rounded-xl p-3.5 mb-5 text-xs text-red-900 flex items-start gap-2.5">
+          <i data-lucide="camera-off" class="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5"></i>
+          <div class="leading-relaxed">
+            <span class="font-bold block mb-1 text-red-700">ATURAN KEAMANAN UJIAN:</span>
+            &bull; Layar menampilkan <strong>Watermark Bergerak Identitas Siswa</strong> untuk penandaan layar.<br>
+            &bull; Hindari klik kanan, salin-tempel, pindah tab, atau keluar mode layar penuh.<br>
+            &bull; Batas pelanggaran: <strong>3x Peringatan (Strike)</strong> — ujian dikumpulkan otomatis jika habis.
+          </div>
+        </div>
+
+        <form id="loginForm" onsubmit="handleStartExam(event)" class="space-y-4">
+          <div>
+            <label for="studentName" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nama Peserta</label>
+            <input type="text" id="studentName" required placeholder="Contoh: Budi Santoso" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+          </div>
+          <div>
+            <label for="studentId" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nomor Ujian / NISN</label>
+            <input type="text" id="studentId" required placeholder="Contoh: 20261099" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+          </div>
+          <div>
+            <label for="examSubject" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Mata Pelajaran</label>
+            <select id="examSubject" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white transition">
+              <option value="Pemrograman Web" selected>Pemrograman Web</option>
+              <option value="Pemrograman Perangkat Bergerak">Pemrograman Perangkat Bergerak</option>
+              <option value="Pemrograman Teks Grafis">Pemrograman Teks Grafis</option>
+              <option value="Koding dan Kecerdasan Artifisial">Koding dan Kecerdasan Artifisial</option>
+            </select>
+          </div>
+          <div>
+            <label for="examToken" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+              Token Ujian (Token: <span class="text-blue-600 font-bold">CBT2026</span>)
+            </label>
+            <input type="text" id="examToken" required value="CBT2026" placeholder="Masukkan Token" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm font-mono uppercase transition">
+          </div>
+
+          <div id="loginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl text-center font-medium"></div>
+
+          <button type="submit" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/30 transition active:scale-95 flex items-center justify-center gap-2 mt-2">
+            <i data-lucide="play-circle" class="w-5 h-5"></i>
+            Mulai Ujian Sekarang
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- LOGIN ADMIN SECTION -->
+    <section id="adminLoginSection" class="hidden flex-grow flex items-center justify-center p-4 sm:p-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-md w-full border border-slate-200">
+        <div class="text-center mb-6">
+          <div class="w-14 h-14 bg-slate-900 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md">
+            <i data-lucide="user-cog" class="w-8 h-8"></i>
+          </div>
+          <h1 class="text-2xl font-bold text-slate-800">Login Administrator</h1>
+          <p class="text-xs text-slate-500 mt-1">Portal Pengawasan &amp; Rekap Hasil Ujian</p>
+        </div>
+
+        <form id="adminLoginForm" onsubmit="handleAdminLogin(event)" class="space-y-4">
+          <div>
+            <label for="adminPassword" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+              Password Admin (Default: <span class="text-slate-900 font-bold">admin123</span>)
+            </label>
+            <input type="password" id="adminPassword" required placeholder="Masukkan Password Admin" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-800 outline-none text-sm transition">
+          </div>
+          <div id="adminLoginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl text-center font-medium"></div>
+
+          <button type="submit" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2">
+            <i data-lucide="log-in" class="w-5 h-5"></i>
+            Masuk ke Portal Admin
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- DASHBOARD ADMIN -->
+    <section id="adminDashboardSection" class="hidden flex-grow p-4 sm:p-6 max-w-7xl mx-auto w-full flex-col space-y-6 admin-selectable">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="layout-dashboard" class="w-6 h-6 text-blue-600"></i>
+            Dashboard Pengawasan &amp; Rekap Nilai
+          </h1>
+          <p class="text-xs text-slate-500 mt-1">Pantau nilai peserta, statistik ujian, dan catatan pelanggaran secara real-time.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportToCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="download" class="w-4 h-4"></i> Ekspor CSV
+          </button>
+          <button type="button" onclick="printReport()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="printer" class="w-4 h-4"></i> Cetak Laporan
+          </button>
+          <button type="button" onclick="clearAllData()" class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-4 h-4"></i> Reset Data
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="users" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Total Peserta Ujian</span>
+            <span id="statTotalStudents" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="calculator" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Rata-Rata Nilai</span>
+            <span id="statAvgScore" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="trending-up" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Nilai Tertinggi</span>
+            <span id="statHighestScore" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="trending-down" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Nilai Terendah</span>
+            <span id="statLowestScore" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="printArea" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50">
+          <div class="relative w-full sm:w-80 no-print">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            <input type="text" id="searchStudent" oninput="filterAdminTable()" placeholder="Cari Nama, NISN, atau Mapel..." class="w-full pl-9 pr-4 py-2 bg-white rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+          </div>
+          <div class="text-xs text-slate-500 font-medium">
+            Menampilkan <span id="recordCount" class="font-bold text-slate-800">0</span> hasil ujian
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 text-xs uppercase font-bold border-b border-slate-200">
+                <th class="p-4">Peserta</th>
+                <th class="p-4">Mata Pelajaran</th>
+                <th class="p-4 text-center">Benar / Salah</th>
+                <th class="p-4 text-center">Nilai Akhir</th>
+                <th class="p-4">Pelanggaran (Strike)</th>
+                <th class="p-4">Waktu Selesai</th>
+                <th class="p-4 text-center no-print">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminResultTableBody" class="divide-y divide-slate-200 text-xs text-slate-700 font-medium"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- AREA UJIAN SISWA -->
+    <section id="examSection" class="hidden flex-grow flex-col">
+      <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="bg-blue-100 text-blue-700 px-2.5 py-1.5 rounded-lg font-bold text-xs uppercase tracking-wide flex-shrink-0">CBT Online</div>
+          <div class="truncate">
+            <h2 id="dispStudentName" class="font-bold text-slate-800 text-sm leading-tight truncate">Nama Peserta</h2>
+            <p id="dispStudentSubj" class="text-xs text-slate-500 truncate">Mata Pelajaran: -</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-4 flex-shrink-0">
+          <div class="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 px-3 py-1.5 rounded-xl font-mono text-sm font-bold shadow-inner">
+            <i data-lucide="clock" class="w-4 h-4 animate-pulse"></i>
+            <span id="timerDisplay">30:00</span>
+          </div>
+          <button type="button" onclick="toggleVirtualKeyboard()" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="keyboard" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">V-Keyboard</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-grow p-4 sm:p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div id="questionCardBox" class="lg:col-span-3 flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden relative">
+
+          <div class="question-watermark-overlay">
+            <div id="movingWatermarkText" class="moving-watermark">
+              WATERMARK UJIAN RESMI<br>
+              <span id="wmStudentData">PESERTA - 2026</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 border-b border-slate-200 px-6 py-3 flex items-center justify-between text-sm z-10">
+            <span class="font-bold text-slate-700">Soal No. <span id="currentQuestionNum" class="text-blue-600">1</span> / 50</span>
+            <span class="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded-full font-bold flex items-center gap-1">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Guard Active
+            </span>
+          </div>
+
+          <div class="p-6 flex-grow flex flex-col justify-between z-10 relative">
+            <div>
+              <div id="questionText" class="text-slate-800 font-semibold text-base sm:text-lg mb-6 leading-relaxed"></div>
+              <div id="optionsContainer" class="space-y-3"></div>
+            </div>
+
+            <!-- VIRTUAL KEYBOARD PANEL -->
+            <div id="virtualKeyboardPanel" class="hidden mt-6 p-4 bg-slate-100 border border-slate-200 rounded-xl">
+              <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-semibold text-slate-600">Catatan Singkat (Virtual Keyboard)</span>
+                <button type="button" onclick="toggleVirtualKeyboard()" class="text-xs font-semibold text-red-600 hover:underline">Tutup</button>
+              </div>
+              <textarea id="vkTargetInput" rows="2" class="w-full p-2.5 text-sm bg-white border border-slate-300 rounded-xl outline-none mb-3 text-slate-800" placeholder="Klik tombol di bawah..." readonly></textarea>
+              <div id="vkKeys" class="grid grid-cols-7 sm:grid-cols-10 gap-1.5 text-center font-bold text-xs"></div>
+            </div>
+
+            <!-- NAVIGASI BAWAH -->
+            <div class="pt-6 border-t border-slate-100 mt-6 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <button type="button" id="btnPrev" onclick="navigateQuestion(-1)" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-sm transition flex items-center gap-1.5 disabled:opacity-40">
+                  <i data-lucide="chevron-left" class="w-4 h-4"></i> Sebelumnya
+                </button>
+                <button type="button" id="btnNext" onclick="navigateQuestion(1)" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-sm shadow-md transition flex items-center gap-1.5 disabled:opacity-40">
+                  Berikutnya <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button type="button" id="btnFlag" onclick="toggleFlag()" class="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-xl font-semibold text-sm transition flex items-center gap-1.5">
+                  <i data-lucide="flag" class="w-4 h-4"></i>
+                  <span id="flagText">Ragu-ragu</span>
+                </button>
+                <button type="button" onclick="confirmSubmitExam()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm shadow-md transition flex items-center gap-1.5 active:scale-95">
+                  <i data-lucide="check-circle" class="w-4 h-4"></i> Selesai Ujian
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <h3 class="font-bold text-slate-800 text-sm mb-1 flex items-center gap-2">
+              <i data-lucide="grid" class="w-4 h-4 text-blue-600"></i>
+              Navigasi Soal (50 Soal)
+            </h3>
+            <p class="text-xs text-slate-500 mb-4">Klik nomor untuk melompat.</p>
+
+            <div id="questionGrid" class="grid grid-cols-5 gap-2 max-h-80 overflow-y-auto p-1"></div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-4 mt-6 space-y-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 bg-blue-600 rounded"></span>
+              <span class="text-slate-600">Sudah Dijawab</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 bg-amber-400 rounded"></span>
+              <span class="text-slate-600">Ragu-ragu</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 bg-slate-100 border border-slate-300 rounded"></span>
+              <span class="text-slate-600">Belum Dijawab</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- HASIL UJIAN SISWA -->
+    <section id="resultSection" class="hidden flex-grow flex items-center justify-center p-4 sm:p-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-lg w-full border border-slate-200">
+        <div class="text-center mb-6">
+          <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="award" class="w-10 h-10"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-slate-800">Ujian Selesai!</h2>
+          <p class="text-xs text-slate-500 mt-1">Hasil dan ringkasan ujian telah tersimpan.</p>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 mb-6 text-center">
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">Skor Akhir Anda</span>
+          <span id="finalScore" class="text-5xl font-extrabold text-blue-600">0</span>
+          <span class="text-slate-400 font-bold text-lg"> / 100</span>
+
+          <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-200 text-xs">
+            <div>
+              <span class="text-slate-500 block">Jawaban Benar</span>
+              <span id="correctCount" class="text-base font-bold text-emerald-600">0</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">Jawaban Salah</span>
+              <span id="wrongCount" class="text-base font-bold text-red-600">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-6">
+          <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-amber-500"></i>
+            Catatan Keamanan (Security Log)
+          </h4>
+          <div id="securityLogList" class="bg-slate-900 text-slate-300 text-xs font-mono p-3 rounded-xl max-h-36 overflow-y-auto space-y-1 border border-slate-800"></div>
+        </div>
+
+        <button type="button" onclick="location.reload()" class="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Kembali ke Halaman Utama
+        </button>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- MODAL KONFIRMASI SUBMIT -->
+  <div id="submitModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center border border-slate-200">
+      <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-3">
+        <i data-lucide="help-circle" class="w-6 h-6"></i>
+      </div>
+      <h3 class="text-lg font-bold text-slate-800 mb-2">Kumpulkan Jawaban?</h3>
+      <p class="text-xs text-slate-500 mb-6 leading-relaxed">Pastikan Anda telah memeriksa seluruh jawaban sebelum menyelesaikan ujian.</p>
+
+      <div class="flex gap-3">
+        <button type="button" onclick="closeSubmitModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-sm transition">
+          Batal
+        </button>
+        <button type="button" onclick="submitExam()" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-sm transition shadow-md">
+          Ya, Kumpulkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const EXAM_TOKEN = "CBT2026";
+    const ADMIN_PASS = "admin123";
+    const MAX_STRIKES = 3;
+    const EXAM_DURATION_SEC = 30 * 60;
+    const STORAGE_KEY = "cbt_exam_guard_pro_results_v1";
+
+    // --- DATABASE 50 SOAL ---
+    const examQuestions = [
+      { id: 1, question: "Sebuah sekolah ingin membangun situs web yang digunakan untuk menyampaikan informasi akademik, pengumuman kegiatan, jadwal pelajaran, serta dokumentasi sekolah. Selama ini informasi hanya disampaikan melalui grup pesan sehingga sering terjadi keterlambatan informasi. Berdasarkan permasalahan tersebut, fungsi utama situs web yang paling tepat adalah ....", options: ["Menyediakan permainan daring sekolah", "Menyimpan aplikasi komputer pengguna", "Menyampaikan informasi secara terpusat", "Menggantikan seluruh perangkat komputer", "Mengelola jaringan internet pribadi"], answer: 2 },
+      { id: 2, question: "Seorang siswa membuat situs web yang berisi artikel tentang teknologi, tutorial pemrograman, dan perkembangan dunia komputer. Pengunjung dapat membaca informasi tanpa harus melakukan proses pembelian atau transaksi. Berdasarkan karakteristik tersebut, tujuan utama pengembangan situs web adalah ....", options: ["Mengelola transaksi perdagangan daring", "Menyediakan informasi dan pengetahuan", "Mengatur perangkat keras komputer", "Mengendalikan jaringan internet sekolah", "Menyimpan data sistem operasi"], answer: 1 },
+      { id: 3, question: "Sebuah perusahaan memiliki situs web yang dapat diakses oleh pelanggan dari berbagai daerah. Situs tersebut menampilkan informasi produk, harga, profil perusahaan, dan formulir komunikasi. Jika situs mengalami gangguan selama beberapa hari, dampak yang paling mungkin terjadi terhadap perusahaan adalah ....", options: ["Kapasitas komputer bertambah otomatis", "Kecepatan internet menjadi meningkat", "Data perangkat keras terhapus otomatis", "Akses informasi pelanggan menjadi terganggu", "Sistem operasi berubah secara otomatis"], answer: 3 },
+      { id: 4, question: "Seorang pengembang membuat situs web sekolah yang hanya menampilkan halaman depan tanpa menyediakan informasi kegiatan, profil sekolah, maupun kontak. Kepala sekolah menganggap situs tersebut belum mampu memenuhi kebutuhan pengunjung. Perbaikan yang paling tepat dilakukan pengembang adalah ....", options: ["Menghapus seluruh halaman utama", "Mengurangi jumlah informasi sekolah", "Mengganti semua gambar menjadi teks", "Menonaktifkan menu navigasi website", "Melengkapi konten sesuai kebutuhan"], answer: 4 },
+      { id: 5, question: "Dalam pengembangan sebuah situs web, pengunjung dapat membuka halaman beranda, profil, layanan, dan kontak melalui menu navigasi. Setiap halaman memiliki informasi berbeda tetapi tetap berada dalam satu kesatuan situs. Berdasarkan konsep tersebut, hubungan antara halaman-halaman tersebut menunjukkan ....", options: ["Kumpulan halaman saling terhubung", "Kumpulan perangkat keras komputer", "Kumpulan aplikasi tanpa hubungan", "Kumpulan jaringan lokal komputer", "Kumpulan dokumen sistem operasi"], answer: 0 },
+      { id: 6, question: "Seorang guru ingin membuat situs web yang menampilkan materi pembelajaran, video tutorial, latihan soal, dan pengumuman tugas. Siswa dapat mengakses seluruh materi tersebut menggunakan browser tanpa perlu memasang aplikasi khusus. Jenis situs web yang paling sesuai dengan kebutuhan tersebut adalah ....", options: ["Situs web perdagangan", "Situs web pribadi", "Situs web pendidikan", "Situs web hiburan", "Situs web perusahaan"], answer: 4 },
+      { id: 7, question: "Sebuah toko pakaian membuat situs web yang memungkinkan pelanggan melihat katalog produk, memilih ukuran, memasukkan barang ke keranjang, dan melakukan pembayaran secara daring. Berdasarkan fungsi dan aktivitas pengguna, situs tersebut termasuk klasifikasi ....", options: ["Situs web berita", "Situs web pendidikan", "Situs web portofolio", "Situs web pemerintahan", "Situs web e-commerce"], answer: 4 },
+      { id: 8, question: "Seorang fotografer membuat situs web yang berisi kumpulan hasil fotografi, pengalaman kerja, profil pribadi, serta proyek yang pernah diselesaikan. Tujuan utamanya adalah memperlihatkan kemampuan dan hasil karya kepada calon pelanggan. Jenis situs web yang paling tepat adalah ....", options: ["Situs web berita", "Situs web portofolio", "Situs web toko online", "Situs web pemerintahan", "Situs web pendidikan"], answer: 1 },
+      { id: 9, question: "Sebuah lembaga pemerintahan ingin menyediakan situs web untuk menyampaikan informasi pelayanan publik, peraturan, pengumuman resmi, dan prosedur administrasi masyarakat. Situs tersebut harus mudah diakses dan memiliki informasi yang dapat dipertanggungjawabkan. Klasifikasi situs web yang paling sesuai adalah ....", options: ["Situs web hiburan", "Situs web pribadi", "Situs web komunitas", "Situs web pemerintahan", "Situs web portofolio"], answer: 3 },
+      { id: 10, question: "Sebuah portal berita menampilkan informasi peristiwa terkini, artikel politik, ekonomi, olahraga, dan teknologi. Pengelola memperbarui konten setiap hari agar pengunjung memperoleh informasi terbaru. Berdasarkan karakteristik tersebut, jenis situs web yang digunakan adalah ....", options: ["Situs web portofolio", "Situs web pribadi", "Situs web pendidikan", "Situs web toko online", "Situs web berita"], answer: 4 },
+      { id: 11, question: "Seorang pengembang membuat situs web yang berisi tulisan pengalaman pribadi, opini, tutorial, dan dokumentasi perjalanan. Pemilik situs dapat memperbarui tulisan secara berkala dan pengunjung dapat memberikan komentar. Jenis situs web yang paling tepat adalah ....", options: ["Blog pribadi", "Situs web pemerintahan", "Situs web e-commerce", "Situs web perusahaan", "Situs web layanan publik"], answer: 0 },
+      { id: 12, question: "Sebuah perusahaan ingin meningkatkan kepercayaan pelanggan melalui situs web yang menampilkan sejarah perusahaan, visi misi, layanan, alamat kantor, dan informasi kontak. Situs tersebut tidak berfokus pada transaksi langsung. Jenis situs web yang paling tepat untuk dikembangkan adalah ....", options: ["Situs web permainan", "Situs web perusahaan", "Situs web pribadi", "Situs web forum", "Situs web hiburan"], answer: 1 },
+      { id: 13, question: "Dalam pembuatan website sekolah, seorang siswa menggunakan HTML untuk menyusun judul dan paragraf, CSS untuk mengatur warna dan tata letak, serta JavaScript untuk membuat tombol interaktif. Jika siswa ingin mengubah warna latar belakang halaman, teknologi yang harus diperbarui adalah ....", options: ["HTML sebagai struktur halaman", "JavaScript sebagai pengolah interaksi", "CSS sebagai pengatur tampilan", "Database sebagai penyimpan data", "Browser sebagai pembuat dokumen"], answer: 2 },
+      { id: 14, question: "Sebuah website memiliki formulir pendaftaran siswa yang harus menyimpan nama, alamat, nomor telepon, dan tanggal lahir. Ketika pengguna mengirim formulir, data tersebut perlu disimpan agar dapat ditampilkan kembali oleh administrator. Komponen yang paling tepat digunakan untuk menyimpan data adalah ....", options: ["HTML", "CSS", "Browser", "Database", "Domain"], answer: 3 },
+      { id: 15, question: "Seorang siswa membuat halaman web menggunakan HTML dan CSS. Namun, ketika tombol diklik, tidak ada perubahan atau respons yang muncul. Guru menyarankan agar siswa menambahkan teknologi yang dapat menangani kejadian klik dan membuat halaman lebih interaktif. Teknologi yang tepat digunakan adalah ....", options: ["HTML", "CSS", "Database", "Domain", "JavaScript"], answer: 4 },
+      { id: 16, question: "Sebuah website memiliki tampilan yang menarik, tetapi pengguna kesulitan menemukan menu dan informasi penting. Pengembang kemudian mengevaluasi struktur halaman agar pengunjung dapat berpindah antarhalaman dengan mudah. Komponen yang perlu diperbaiki adalah ....", options: ["Navigasi situs web", "Perangkat penyimpanan komputer", "Sistem operasi server", "Kabel jaringan komputer", "Ukuran monitor pengguna"], answer: 0 },
+      { id: 17, question: "Ketika sebuah website dibuka, browser meminta dokumen kepada komputer server. Server kemudian memproses permintaan tersebut dan mengirimkan halaman yang diperlukan kepada pengguna. Dalam proses pembangunan website, perangkat lunak yang bertugas menyediakan layanan tersebut disebut ....", options: ["Text editor", "Web server", "Image editor", "Spreadsheet", "Media player"], answer: 1 },
+      { id: 18, question: "Seorang siswa akan mengembangkan website menggunakan komputer pribadi. Ia membutuhkan aplikasi untuk menulis kode HTML, CSS, dan JavaScript dengan lebih mudah serta memiliki fitur pewarnaan sintaks. Aplikasi yang paling tepat digunakan untuk kegiatan tersebut adalah ....", options: ["Browser internet", "Pemutar video", "Pengolah angka", "Text editor kode", "Pengolah presentasi"], answer: 3 },
+      { id: 19, question: "Dalam sebuah proyek website, pengembang menggunakan MySQL untuk menyimpan akun pengguna, data produk, dan transaksi. Ketika jumlah data semakin banyak, sistem tetap dapat melakukan pencarian serta pengelolaan data secara terstruktur. Fungsi utama MySQL dalam proyek tersebut adalah ....", options: ["Mengatur warna tampilan", "Membuat animasi halaman", "Menyimpan dan mengelola data", "Menghubungkan perangkat ke internet", "Menampilkan halaman website"], answer: 2 },
+      { id: 20, question: "Sebuah website dapat berjalan dengan baik di komputer pengembang, tetapi tidak dapat diakses oleh masyarakat melalui internet. Setelah diperiksa, ternyata website hanya tersimpan di komputer lokal dan belum ditempatkan pada layanan hosting. Solusi yang paling tepat adalah ....", options: ["Mengganti seluruh kode HTML", "Menghapus database website", "Mengubah warna halaman", "Menginstal aplikasi pengolah gambar", "Mengunggah website ke hosting"], answer: 4 },
+      { id: 21, question: "Seorang siswa membuat website menggunakan XAMPP pada komputer laboratorium. Ia ingin menjalankan website tersebut tanpa koneksi internet dengan mengetikkan alamat localhost melalui browser. Komponen XAMPP yang berfungsi menerima permintaan HTTP dan mengirimkan halaman website adalah ....", options: ["MySQL", "FileZilla", "Mercury", "Apache", "Tomcat"], answer: 3 },
+      { id: 22, question: "Ketika seseorang mengetikkan alamat www.sekolah.sch.id pada browser, sistem akan mencari alamat IP yang sesuai dengan nama domain tersebut. Proses ini memungkinkan pengguna mengakses server tanpa harus menghafalkan deretan angka alamat IP. Layanan yang menjalankan proses tersebut adalah ....", options: ["FTP", "DNS", "HTTP", "HTML", "CSS"], answer: 1 },
+      { id: 23, question: "Sebuah sekolah memiliki website dengan alamat www.smkcontoh.sch.id. Pengelola ingin mengganti alamat tersebut menjadi nama yang lebih mudah diingat tanpa mengubah seluruh isi website. Komponen yang perlu didaftarkan atau diubah adalah ....", options: ["Database", "Web server", "Nama domain", "Bahasa pemrograman", "Sistem operasi"], answer: 2 },
+      { id: 24, question: "Sebuah website perusahaan sering tidak dapat diakses karena server mengalami kelebihan beban ketika banyak pelanggan membuka halaman secara bersamaan. Pengelola ingin meningkatkan kemampuan server dalam melayani permintaan pengguna. Solusi yang paling tepat adalah ....", options: ["Mengurangi seluruh halaman website", "Menghapus nama domain perusahaan", "Mengubah warna tampilan website", "Menonaktifkan menu navigasi", "Meningkatkan kapasitas server"], answer: 4 },
+      { id: 25, question: "Seorang siswa menginstal XAMPP untuk mengembangkan website berbasis PHP. Ia ingin mengakses file website yang disimpan dalam folder khusus melalui alamat localhost pada browser. Folder utama yang digunakan Apache untuk menyimpan dokumen website secara default adalah ....", options: ["htdocs", "uploads", "downloads", "documents", "desktop"], answer: 0 },
+      { id: 26, question: "Seorang pengunjung mengakses website menggunakan protokol HTTPS. Browser menampilkan ikon gembok pada bagian alamat website, menandakan bahwa komunikasi antara browser dan server menggunakan perlindungan enkripsi. Tujuan utama penggunaan HTTPS adalah ....", options: ["Memperbesar ukuran halaman", "Menghapus seluruh database", "Mempercepat pengetikan kode", "Mengamankan komunikasi data", "Mengganti alamat IP otomatis"], answer: 3 },
+      { id: 27, question: "Sebuah sekolah membeli domain dan layanan hosting untuk mempublikasikan website profil sekolah. Namun, website belum dapat diakses menggunakan nama domain karena pengaturan DNS belum diarahkan ke server hosting. Tindakan yang harus dilakukan adalah ....", options: ["Menghapus seluruh file website", "Mengarahkan DNS ke server", "Mengganti seluruh kode CSS", "Mematikan layanan web server", "Menghapus database sekolah"], answer: 1 },
+      { id: 28, question: "Seorang siswa diminta membuat halaman web sederhana yang menampilkan judul halaman, paragraf penjelasan, serta beberapa informasi sekolah. Guru mengharuskan siswa menggunakan bahasa markup yang menjadi dasar penyusunan struktur dokumen website. Bahasa yang tepat digunakan adalah ....", options: ["CSS", "JavaScript", "PHP", "SQL", "HTML"], answer: 4 },
+      { id: 29, question: "Ketika membuat dokumen HTML, seorang siswa menuliskan tag h1 untuk menampilkan judul utama, tetapi ia tidak menggunakan tag pembuka dan penutup secara benar. Akibatnya, struktur dokumen menjadi tidak sesuai dengan standar penulisan HTML. Perbaikan yang paling tepat adalah ....", options: ["Menggunakan tag tanpa kurung", "Menghapus seluruh isi dokumen", "Menulis tag pembuka dan penutup", "Mengganti HTML menjadi CSS", "Menambahkan ekstensi gambar"], answer: 2 },
+      { id: 30, question: "Dalam pembuatan website sekolah, seorang siswa ingin menampilkan judul utama bertuliskan \"Profil Sekolah\" dengan ukuran paling besar dibandingkan teks lainnya. Ia diminta memilih elemen HTML yang tepat agar struktur informasi mudah dipahami browser dan pengunjung. Tag yang harus digunakan adalah ....", options: ["<p>", "<h1>", "<br>", "<img>", "<hr>"], answer: 3 },
+      { id: 31, question: "Seorang siswa menuliskan kode HTML untuk menampilkan paragraf tentang sejarah sekolah. Namun, ia menggunakan tag <br> untuk seluruh isi teks sehingga susunan paragraf menjadi kurang terstruktur. Tag yang lebih tepat untuk membungkus satu bagian paragraf adalah ....", options: ["<div>", "<span>", "<hr>", "<p>", "<img>"], answer: 3 },
+      { id: 32, question: "Sebuah halaman web menampilkan gambar kegiatan sekolah, tetapi gambar tidak muncul ketika dibuka melalui browser. Setelah diperiksa, siswa menemukan bahwa atribut untuk menentukan lokasi file gambar tidak ditulis dengan benar. Atribut HTML yang harus diperbaiki adalah ....", options: ["href", "class", "style", "width", "src"], answer: 4 },
+      { id: 33, question: "Seorang siswa membuat menu navigasi yang menghubungkan halaman beranda dengan halaman profil sekolah. Ia menggunakan elemen HTML untuk membuat tautan sehingga ketika diklik, browser dapat membuka halaman tujuan. Elemen yang paling tepat digunakan adalah ....", options: ["<a>", "<p>", "<h1>", "<table>", "<img>"], answer: 0 },
+      { id: 34, question: "Dalam sebuah dokumen HTML, siswa menuliskan judul halaman pada bagian body, padahal judul yang muncul di tab browser seharusnya ditempatkan pada bagian head. Guru meminta siswa memperbaiki susunan dokumen agar sesuai standar. Elemen yang harus digunakan untuk judul tab browser adalah ....", options: ["<header>", "<footer>", "<title>", "<section>", "<article>"], answer: 2 },
+      { id: 35, question: "Seorang siswa ingin membuat halaman web yang dapat menampilkan karakter bahasa Indonesia dengan benar, termasuk huruf khusus dan simbol tertentu. Agar browser mengenali pengkodean karakter yang digunakan pada dokumen HTML, siswa perlu menambahkan deklarasi ....", options: ["meta viewport", "meta description", "meta author", "meta charset", "meta refresh"], answer: 3 },
+      { id: 36, question: "Ketika membuka halaman website melalui perangkat smartphone, tampilan website terlihat terlalu lebar dan sebagian konten terpotong. Pengembang ingin membuat halaman menyesuaikan ukuran layar perangkat yang digunakan pengunjung. Pengaturan HTML yang paling tepat ditambahkan adalah ....", options: ["Meta description", "Meta viewport", "Meta author", "Meta keywords", "Meta refresh"], answer: 1 },
+      { id: 37, question: "Seorang siswa membuat dokumen HTML tanpa menuliskan deklarasi DOCTYPE. Meskipun halaman masih dapat ditampilkan oleh browser, guru meminta siswa memperbaikinya agar browser mengenali dokumen sebagai HTML5. Penulisan deklarasi yang benar adalah ....", options: ["<html5>", "<head>", "<body>", "<meta>", "<!DOCTYPE html>"], answer: 4 },
+      { id: 38, question: "Seorang siswa membuat halaman website yang menampilkan daftar langkah instalasi aplikasi. Setiap langkah harus memiliki nomor urut agar pembaca memahami tahapan pekerjaan secara berurutan. Jenis elemen HTML yang paling tepat digunakan untuk kebutuhan tersebut adalah ....", options: ["<ul>", "<ol>", "<dl>", "<li>", "<div>"], answer: 1 },
+      { id: 39, question: "Dalam website sekolah, seorang siswa ingin menampilkan daftar ekstrakurikuler seperti Pramuka, Basket, Futsal, dan Paskibra. Daftar tersebut tidak memiliki urutan prioritas sehingga setiap item cukup ditampilkan menggunakan tanda bullet. Elemen HTML yang paling sesuai adalah ....", options: ["<ol>", "<dl>", "<ul>", "<table>", "<form>"], answer: 2 },
+      { id: 40, question: "Seorang siswa menuliskan daftar nama mata pelajaran menggunakan elemen <ul>. Namun, ia lupa menambahkan elemen khusus yang digunakan untuk membungkus setiap nama mata pelajaran agar tampil sebagai satu item daftar. Elemen yang harus ditambahkan adalah ....", options: ["<p>", "<div>", "<span>", "<li>", "<h2>"], answer: 3 },
+      { id: 41, question: "Seorang pengembang membuat daftar istilah teknologi beserta penjelasannya, seperti HTML sebagai bahasa markup dan CSS sebagai pengatur tampilan. Ia ingin menyajikan setiap istilah bersama definisinya menggunakan struktur daftar khusus. Elemen HTML yang paling tepat adalah ....", options: ["<ol>", "<ul>", "<li>", "<table>", "<dl>"], answer: 0 },
+      { id: 42, question: "Sebuah halaman website menampilkan daftar tahapan pembuatan akun yang harus diikuti secara berurutan. Pengembang menggunakan <ul>, sehingga setiap langkah tampil sebagai bullet dan tidak memiliki nomor. Untuk meningkatkan kejelasan urutan prosedur, perubahan yang paling tepat adalah ....", options: ["Mengganti ul menjadi ol", "Mengganti li menjadi p", "Menghapus seluruh elemen daftar", "Menggunakan gambar sebagai daftar", "Mengubah HTML menjadi CSS"], answer: 0 },
+      { id: 43, question: "Seorang siswa membuat daftar bersarang yang berisi kategori perangkat komputer dan beberapa jenis perangkat di dalamnya. Ia ingin menampilkan kategori utama dengan subkategori yang memiliki indentasi lebih ke dalam. Teknik HTML yang tepat untuk membuat struktur tersebut adalah ....", options: ["Menggunakan satu elemen paragraf", "Menggabungkan seluruh teks", "Menambahkan list di dalam list", "Menggunakan elemen gambar saja", "Menghapus seluruh elemen li"], answer: 2 },
+      { id: 44, question: "Sebuah website menampilkan daftar menu makanan menggunakan elemen <ol>. Namun, pemilik website merasa nomor urut tidak diperlukan karena semua makanan memiliki kedudukan yang sama. Pengembang diminta mengganti tampilan daftar agar lebih sesuai dengan kebutuhan. Solusi terbaik adalah ....", options: ["Mengganti ol menjadi table", "Mengganti ol menjadi ul", "Mengganti li menjadi heading", "Menghapus semua item menu", "Mengganti daftar menjadi form"], answer: 1 },
+      { id: 45, question: "Dalam membuat daftar bernomor menggunakan HTML, siswa ingin memulai urutan dari angka 5 karena empat langkah sebelumnya sudah ditampilkan pada halaman lain. Ia harus menggunakan atribut yang dapat menentukan nomor awal daftar. Atribut yang paling tepat adalah ....", options: ["type", "class", "style", "start", "href"], answer: 3 },
+      { id: 46, question: "Seorang siswa membuat daftar menggunakan elemen <ol>, tetapi ingin mengganti bentuk penomoran dari angka biasa menjadi huruf alfabet. Ia mengetahui bahwa elemen tersebut mendukung atribut untuk menentukan jenis penomoran. Atribut yang harus digunakan adalah ....", options: ["start", "class", "value", "style", "type"], answer: 4 },
+      { id: 47, question: "Seorang pengembang membuat halaman panduan penggunaan aplikasi yang terdiri atas beberapa langkah utama dan sublangkah. Ia menggunakan daftar bersarang, tetapi susunan HTML kurang tepat karena elemen subdaftar diletakkan di luar item induknya. Perbaikan struktur yang benar adalah ....", options: ["Menempatkan ul di dalam li", "Menempatkan li di dalam body", "Menghapus seluruh daftar utama", "Mengganti semua ul menjadi p", "Memindahkan seluruh item ke head"], answer: 0 },
+      { id: 48, question: "Sebuah halaman website memiliki daftar barang inventaris yang dikelompokkan berdasarkan kategori. Setiap kategori mempunyai beberapa barang di bawahnya. Ketika siswa ingin menampilkan hubungan kategori dan barang secara bertingkat, struktur daftar yang paling tepat digunakan adalah ....", options: ["Daftar paragraf biasa", "Daftar definisi tunggal", "Daftar bersarang", "Daftar tanpa elemen", "Daftar gambar saja"], answer: 2 },
+      { id: 49, question: "Seorang siswa menggunakan elemen <ul> untuk membuat daftar langkah pendaftaran siswa baru. Namun, pengunjung kesulitan memahami urutan proses karena setiap langkah memiliki tingkat kepentingan dan harus dilakukan secara berurutan. Evaluasi yang paling tepat terhadap penggunaan elemen tersebut adalah ....", options: ["Ul sudah paling sesuai", "Li tidak boleh digunakan", "Daftar harus dihapus", "Ol lebih tepat digunakan", "Semua item menjadi heading"], answer: 3 },
+      { id: 50, question: "Seorang pengembang membuat website informasi sekolah dengan daftar program keahlian dan beberapa kompetensi di bawah masing-masing program. Setelah diuji, susunan daftar terlihat tidak teratur karena semua item dibuat pada tingkat yang sama. Perbaikan yang paling tepat agar informasi lebih mudah dipahami adalah ....", options: ["Menggunakan paragraf untuk semuanya", "Menghapus seluruh kategori program", "Menggunakan satu elemen heading", "Mengubah daftar menjadi gambar", "Membuat struktur daftar bersarang"], answer: 4 }
+    ];
+
+    // --- STATE APLIKASI ---
+    let currentRole = "student";
+    let isAdminLoggedIn = false;
+    let examActive = false;
+    let examSubmitted = false;
+
+    let studentInfo = { name: "", id: "", subject: "" };
+    let currentQuestionIndex = 0;
+    let userAnswers = Array(examQuestions.length).fill(null);
+    let flaggedQuestions = Array(examQuestions.length).fill(false);
+
+    let timeLeftSec = EXAM_DURATION_SEC;
+    let timerInterval = null;
+    let watermarkInterval = null;
+
+    let strikes = 0;
+    let securityLogs = [];
+    let toastTimeout = null;
+
+    // --- INISIALISASI ---
+    document.addEventListener("DOMContentLoaded", () => {
+      renderIcons();
+      buildVirtualKeyboard();
+      setupSecurityListeners();
+      startWatermarkMotion();
+      renderAdminDashboard();
+    });
+
+    function renderIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    }
+
+    function showToast(message, type = "info") {
+      const banner = document.getElementById("toastBanner");
+      const msgEl = document.getElementById("toastMessage");
+      const iconEl = document.getElementById("toastIcon");
+
+      msgEl.textContent = message;
+      const iconMap = {
+        info: { name: "info", color: "text-blue-400" },
+        success: { name: "check-circle", color: "text-emerald-400" },
+        warning: { name: "alert-triangle", color: "text-amber-400" },
+        error: { name: "shield-alert", color: "text-red-400" }
+      };
+      const cfg = iconMap[type] || iconMap.info;
+      iconEl.setAttribute("data-lucide", cfg.name);
+      iconEl.className = `w-5 h-5 ${cfg.color} flex-shrink-0`;
+      renderIcons();
+
+      banner.classList.remove("hidden");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(hideToast, 3500);
+    }
+
+    function hideToast() {
+      document.getElementById("toastBanner").classList.add("hidden");
+    }
+
+    // --- NAVIGASI PERAN & LOGIN ---
+    function switchRole(role) {
+      if (examActive && !examSubmitted) {
+        showToast("Tidak dapat berpindah portal saat ujian berlangsung.", "warning");
+        return;
+      }
+
+      currentRole = role;
+      const btnStudent = document.getElementById("btnRoleStudent");
+      const btnAdmin = document.getElementById("btnRoleAdmin");
+      const loginSec = document.getElementById("loginSection");
+      const adminLoginSec = document.getElementById("adminLoginSection");
+      const adminDashSec = document.getElementById("adminDashboardSection");
+      const resultSec = document.getElementById("resultSection");
+
+      resultSec.classList.add("hidden");
+
+      if (role === "student") {
+        btnStudent.className = "px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow";
+        btnAdmin.className = "px-3 py-1.5 rounded-lg font-semibold transition text-slate-300 hover:text-white";
+        loginSec.classList.remove("hidden");
+        adminLoginSec.classList.add("hidden");
+        adminDashSec.classList.add("hidden");
+      } else {
+        btnAdmin.className = "px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow";
+        btnStudent.className = "px-3 py-1.5 rounded-lg font-semibold transition text-slate-300 hover:text-white";
+        loginSec.classList.add("hidden");
+        if (isAdminLoggedIn) {
+          adminLoginSec.classList.add("hidden");
+          adminDashSec.classList.remove("hidden");
+          renderAdminDashboard();
+        } else {
+          adminLoginSec.classList.remove("hidden");
+          adminDashSec.classList.add("hidden");
+        }
+      }
+      renderIcons();
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      const passInput = document.getElementById("adminPassword");
+      const errEl = document.getElementById("adminLoginError");
+
+      if (passInput.value === ADMIN_PASS) {
+        isAdminLoggedIn = true;
+        errEl.classList.add("hidden");
+        passInput.value = "";
+        document.getElementById("adminLoginSection").classList.add("hidden");
+        document.getElementById("adminDashboardSection").classList.remove("hidden");
+        renderAdminDashboard();
+        renderIcons();
+        showToast("Berhasil masuk ke Portal Admin.", "success");
+      } else {
+        errEl.textContent = "Password admin salah. Silakan coba lagi.";
+        errEl.classList.remove("hidden");
+      }
+    }
+
+    function handleStartExam(e) {
+      e.preventDefault();
+      const nameVal = document.getElementById("studentName").value.trim();
+      const idVal = document.getElementById("studentId").value.trim();
+      const subjVal = document.getElementById("examSubject").value;
+      const tokenVal = document.getElementById("examToken").value.trim().toUpperCase();
+      const errEl = document.getElementById("loginError");
+
+      if (!nameVal || !idVal) {
+        errEl.textContent = "Nama peserta dan Nomor Ujian / NISN wajib diisi.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (tokenVal !== EXAM_TOKEN) {
+        errEl.textContent = "Token ujian tidak valid. Periksa kembali token Anda.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      errEl.classList.add("hidden");
+      studentInfo = { name: nameVal, id: idVal, subject: subjVal };
+      currentQuestionIndex = 0;
+      userAnswers = Array(examQuestions.length).fill(null);
+      flaggedQuestions = Array(examQuestions.length).fill(false);
+      timeLeftSec = EXAM_DURATION_SEC;
+      strikes = 0;
+      securityLogs = [`[${formatClock(new Date())}] Ujian dimulai oleh ${nameVal} (${idVal}).`];
+      examActive = true;
+      examSubmitted = false;
+
+      document.getElementById("roleNav").classList.add("hidden");
+      document.getElementById("loginSection").classList.add("hidden");
+      document.getElementById("examSection").classList.remove("hidden");
+
+      document.getElementById("dispStudentName").textContent = `${nameVal} (${idVal})`;
+      document.getElementById("dispStudentSubj").textContent = `Mata Pelajaran: ${subjVal}`;
+      document.getElementById("wmStudentData").textContent = `${nameVal.toUpperCase()} - ${idVal}`;
+
+      requestFullscreenSafe();
+      renderQuestionGrid();
+      renderQuestion(0);
+      startTimer();
+      renderIcons();
+      showToast("Ujian dimulai. Semoga berhasil!", "success");
+    }
+
+    function requestFullscreenSafe() {
+      const el = document.documentElement;
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        el.requestFullscreen().catch(() => {});
+      }
+    }
+
+    // --- TIMER & SOAL ---
+    function startTimer() {
+      clearInterval(timerInterval);
+      updateTimerDisplay();
+      timerInterval = setInterval(() => {
+        if (!examActive || examSubmitted) {
+          clearInterval(timerInterval);
+          return;
+        }
+        timeLeftSec--;
+        updateTimerDisplay();
+        if (timeLeftSec <= 0) {
+          clearInterval(timerInterval);
+          showToast("Waktu ujian telah habis. Jawaban dikumpulkan otomatis.", "warning");
+          submitExam();
+        }
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(Math.max(0, timeLeftSec) / 60);
+      const secs = Math.max(0, timeLeftSec) % 60;
+      document.getElementById("timerDisplay").textContent =
+        `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function renderQuestion(index) {
+      currentQuestionIndex = index;
+      const q = examQuestions[index];
+      document.getElementById("currentQuestionNum").textContent = index + 1;
+      document.getElementById("questionText").textContent = q.question;
+
+      const optionsContainer = document.getElementById("optionsContainer");
+      optionsContainer.innerHTML = "";
+      const letters = ["A", "B", "C", "D", "E"];
+
+      q.options.forEach((optText, optIdx) => {
+        const isSelected = userAnswers[index] === optIdx;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `w-full text-left p-4 rounded-xl border transition flex items-center gap-3.5 text-sm ${
+          isSelected
+            ? "bg-blue-50 border-blue-600 text-blue-950 font-semibold shadow-sm"
+            : "bg-white border-slate-200 hover:border-blue-300 hover:bg-slate-50 text-slate-700"
+        }`;
+        btn.onclick = () => selectAnswer(index, optIdx);
+
+        const badge = document.createElement("span");
+        badge.className = `w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+          isSelected ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 border border-slate-300"
+        }`;
+        badge.textContent = letters[optIdx];
+
+        const label = document.createElement("span");
+        label.textContent = optText;
+
+        btn.appendChild(badge);
+        btn.appendChild(label);
+        optionsContainer.appendChild(btn);
+      });
+
+      document.getElementById("btnPrev").disabled = index === 0;
+      document.getElementById("btnNext").disabled = index === examQuestions.length - 1;
+
+      const flagBtn = document.getElementById("btnFlag");
+      const flagText = document.getElementById("flagText");
+      if (flaggedQuestions[index]) {
+        flagBtn.className = "px-4 py-2.5 bg-amber-400 text-slate-950 border border-amber-500 rounded-xl font-bold text-sm transition flex items-center gap-1.5";
+        flagText.textContent = "Ditandai Ragu";
+      } else {
+        flagBtn.className = "px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-xl font-semibold text-sm transition flex items-center gap-1.5";
+        flagText.textContent = "Ragu-ragu";
+      }
+
+      highlightActiveGridButton();
+    }
+
+    function selectAnswer(qIdx, optIdx) {
+      userAnswers[qIdx] = optIdx;
+      renderQuestion(qIdx);
+      renderQuestionGrid();
+    }
+
+    function navigateQuestion(delta) {
+      const nextIdx = currentQuestionIndex + delta;
+      if (nextIdx >= 0 && nextIdx < examQuestions.length) {
+        renderQuestion(nextIdx);
+      }
+    }
+
+    function toggleFlag() {
+      flaggedQuestions[currentQuestionIndex] = !flaggedQuestions[currentQuestionIndex];
+      renderQuestion(currentQuestionIndex);
+      renderQuestionGrid();
+    }
+
+    function renderQuestionGrid() {
+      const grid = document.getElementById("questionGrid");
+      grid.innerHTML = "";
+
+      examQuestions.forEach((_, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.qIndex = idx;
+        btn.textContent = idx + 1;
+        btn.onclick = () => renderQuestion(idx);
+
+        let colorClass = "bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200";
+        if (flaggedQuestions[idx]) {
+          colorClass = "bg-amber-400 text-slate-950 font-bold border border-amber-500";
+        } else if (userAnswers[idx] !== null) {
+          colorClass = "bg-blue-600 text-white font-bold";
+        }
+
+        btn.className = `h-9 rounded-lg text-xs transition flex items-center justify-center ${colorClass}`;
+        grid.appendChild(btn);
+      });
+
+      highlightActiveGridButton();
+    }
+
+    function highlightActiveGridButton() {
+      const buttons = document.querySelectorAll("#questionGrid button");
+      buttons.forEach((b) => {
+        const idx = Number(b.dataset.qIndex);
+        if (idx === currentQuestionIndex) {
+          b.classList.add("ring-2", "ring-slate-900", "ring-offset-1");
+        } else {
+          b.classList.remove("ring-2", "ring-slate-900", "ring-offset-1");
+        }
+      });
+    }
+
+    // --- VIRTUAL KEYBOARD ---
+    function toggleVirtualKeyboard() {
+      const panel = document.getElementById("virtualKeyboardPanel");
+      panel.classList.toggle("hidden");
+    }
+
+    function buildVirtualKeyboard() {
+      const container = document.getElementById("vkKeys");
+      const keys = "QWERTYUIOPASDFGHJKLZXCVBNM0123456789".split("");
+      keys.forEach((ch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = ch;
+        btn.className = "py-2 bg-white hover:bg-blue-50 border border-slate-300 rounded-lg text-slate-700 transition";
+        btn.onclick = () => {
+          const input = document.getElementById("vkTargetInput");
+          input.value += ch;
+        };
+        container.appendChild(btn);
+      });
+
+      const spaceBtn = document.createElement("button");
+      spaceBtn.type = "button";
+      spaceBtn.textContent = "SPASI";
+      spaceBtn.className = "col-span-2 py-2 bg-white hover:bg-blue-50 border border-slate-300 rounded-lg text-slate-700 transition";
+      spaceBtn.onclick = () => {
+        const input = document.getElementById("vkTargetInput");
+        input.value += " ";
+      };
+      container.appendChild(spaceBtn);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.textContent = "HAPUS";
+      delBtn.className = "col-span-2 py-2 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg text-red-700 transition";
+      delBtn.onclick = () => {
+        const input = document.getElementById("vkTargetInput");
+        input.value = input.value.slice(0, -1);
+      };
+      container.appendChild(delBtn);
+    }
+
+    // --- ANTI-CHEAT & WATERMARK ---
+    function startWatermarkMotion() {
+      clearInterval(watermarkInterval);
+      watermarkInterval = setInterval(() => {
+        const wm = document.getElementById("movingWatermarkText");
+        if (!wm || !examActive || examSubmitted) return;
+        const topPct = Math.floor(Math.random() * 65) + 10;
+        const leftPct = Math.floor(Math.random() * 45) + 5;
+        wm.style.top = `${topPct}%`;
+        wm.style.left = `${leftPct}%`;
+      }, 2200);
+    }
+
+    function setupSecurityListeners() {
+      document.addEventListener("contextmenu", (e) => {
+        if (examActive && !examSubmitted && !e.target.closest("#virtualKeyboardPanel")) {
+          e.preventDefault();
+          recordViolation("Klik kanan diblokir saat ujian.");
+        }
+      });
+
+      ["copy", "cut", "paste"].forEach((evtName) => {
+        document.addEventListener(evtName, (e) => {
+          if (examActive && !examSubmitted) {
+            e.preventDefault();
+            recordViolation(`Upaya ${evtName} terdeteksi.`);
+          }
+        });
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (!examActive || examSubmitted) return;
+        const key = e.key.toLowerCase();
+        const isForbiddenCombo =
+          e.key === "F12" ||
+          (e.ctrlKey && e.shiftKey && ["i", "j", "c"].includes(key)) ||
+          (e.ctrlKey && ["u", "s", "p", "c", "v", "a"].includes(key)) ||
+          (e.metaKey && ["p", "s", "c", "v"].includes(key));
+
+        if (isForbiddenCombo) {
+          e.preventDefault();
+          recordViolation(`Pintasan papan ketik terlarang (${e.key}) terdeteksi.`);
+        }
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (examActive && !examSubmitted && document.hidden) {
+          recordViolation("Tab atau jendela browser ditinggalkan (visibilitychange).");
+        }
+      });
+    }
+
+    function recordViolation(reason) {
+      if (!examActive || examSubmitted) return;
+      strikes++;
+      const logEntry = `[${formatClock(new Date())}] Strike ${strikes}/${MAX_STRIKES}: ${reason}`;
+      securityLogs.push(logEntry);
+
+      const cardBox = document.getElementById("questionCardBox");
+      if (cardBox) cardBox.classList.add("camera-blind-active");
+
+      if (strikes >= MAX_STRIKES) {
+        document.getElementById("securityScreen").classList.add("hidden");
+        document.getElementById("securityScreen").classList.remove("flex");
+        showToast("Batas pelanggaran tercapai. Ujian dikumpulkan otomatis.", "error");
+        submitExam();
+        return;
+      }
+
+      const remaining = MAX_STRIKES - strikes;
+      document.getElementById("securityReason").textContent = reason;
+      document.getElementById("strikeCounter").textContent = `${remaining} / ${MAX_STRIKES}`;
+
+      const overlay = document.getElementById("securityScreen");
+      overlay.classList.remove("hidden");
+      overlay.classList.add("flex");
+      renderIcons();
+    }
+
+    function resumeExam() {
+      const overlay = document.getElementById("securityScreen");
+      overlay.classList.add("hidden");
+      overlay.classList.remove("flex");
+
+      const cardBox = document.getElementById("questionCardBox");
+      if (cardBox) cardBox.classList.remove("camera-blind-active");
+
+      requestFullscreenSafe();
+    }
+
+    // --- SUBMIT & HASIL ---
+    function confirmSubmitExam() {
+      const modal = document.getElementById("submitModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      renderIcons();
+    }
+
+    function closeSubmitModal() {
+      const modal = document.getElementById("submitModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function submitExam() {
+      if (examSubmitted) return;
+      examSubmitted = true;
+      examActive = false;
+      clearInterval(timerInterval);
+      clearInterval(watermarkInterval);
+      closeSubmitModal();
+
+      let correct = 0;
+      examQuestions.forEach((q, idx) => {
+        if (userAnswers[idx] === q.answer) correct++;
+      });
+
+      const total = examQuestions.length;
+      const wrong = total - correct;
+      const score = Math.round((correct / total) * 100);
+      const finishedAt = new Date().toLocaleString("id-ID");
+
+      securityLogs.push(`[${formatClock(new Date())}] Ujian selesai. Skor: ${score}/100.`);
+
+      saveResultRecord({
+        name: studentInfo.name,
+        id: studentInfo.id,
+        subject: studentInfo.subject,
+        correct,
+        wrong,
+        score,
+        strikes,
+        finishedAt,
+        logs: [...securityLogs]
+      });
+
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+
+      document.getElementById("examSection").classList.add("hidden");
+      document.getElementById("roleNav").classList.remove("hidden");
+      document.getElementById("resultSection").classList.remove("hidden");
+
+      document.getElementById("finalScore").textContent = score;
+      document.getElementById("correctCount").textContent = correct;
+      document.getElementById("wrongCount").textContent = wrong;
+
+      const logContainer = document.getElementById("securityLogList");
+      logContainer.innerHTML = securityLogs.map((l) => `<div>${escapeHtml(l)}</div>`).join("");
+      renderIcons();
+    }
+
+    // --- PENYIMPANAN & DASHBOARD ADMIN ---
+    function getSavedResults() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveResultRecord(record) {
+      const list = getSavedResults();
+      list.unshift(record);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    }
+
+    function renderAdminDashboard() {
+      const results = getSavedResults();
+      const totalEl = document.getElementById("statTotalStudents");
+      const avgEl = document.getElementById("statAvgScore");
+      const highEl = document.getElementById("statHighestScore");
+      const lowEl = document.getElementById("statLowestScore");
+
+      if (!totalEl) return;
+
+      if (results.length === 0) {
+        totalEl.textContent = "0";
+        avgEl.textContent = "0";
+        highEl.textContent = "0";
+        lowEl.textContent = "0";
+      } else {
+        const scores = results.map((r) => Number(r.score) || 0);
+        const sum = scores.reduce((a, b) => a + b, 0);
+        totalEl.textContent = results.length;
+        avgEl.textContent = (sum / scores.length).toFixed(1);
+        highEl.textContent = Math.max(...scores);
+        lowEl.textContent = Math.min(...scores);
+      }
+
+      filterAdminTable();
+    }
+
+    function filterAdminTable() {
+      const query = (document.getElementById("searchStudent")?.value || "").trim().toLowerCase();
+      const results = getSavedResults();
+      const filtered = results.filter((r) =>
+        r.name.toLowerCase().includes(query) ||
+        r.id.toLowerCase().includes(query) ||
+        r.subject.toLowerCase().includes(query)
+      );
+
+      const tbody = document.getElementById("adminResultTableBody");
+      const countEl = document.getElementById("recordCount");
+      if (!tbody || !countEl) return;
+
+      countEl.textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Belum ada data hasil ujian yang sesuai.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((r) => {
+          const origIdx = results.indexOf(r);
+          return `
+            <tr class="hover:bg-slate-50 transition">
+              <td class="p-4">
+                <div class="font-bold text-slate-800">${escapeHtml(r.name)}</div>
+                <div class="text-slate-500 font-mono text-[11px]">${escapeHtml(r.id)}</div>
+              </td>
+              <td class="p-4">${escapeHtml(r.subject)}</td>
+              <td class="p-4 text-center">
+                <span class="text-emerald-600 font-bold">${r.correct}</span> /
+                <span class="text-red-600 font-bold">${r.wrong}</span>
+              </td>
+              <td class="p-4 text-center font-extrabold text-blue-600 text-sm">${r.score}</td>
+              <td class="p-4">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                  r.strikes > 0 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"
+                }">${r.strikes} / ${MAX_STRIKES}</span>
+              </td>
+              <td class="p-4 text-slate-500">${escapeHtml(r.finishedAt)}</td>
+              <td class="p-4 text-center no-print">
+                <button type="button" onclick="deleteResult(${origIdx})" class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-semibold transition">
+                  Hapus
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function deleteResult(index) {
+      const list = getSavedResults();
+      if (index >= 0 && index < list.length) {
+        list.splice(index, 1);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        renderAdminDashboard();
+        showToast("Data peserta dihapus.", "info");
+      }
+    }
+
+    function clearAllData() {
+      if (confirm("Hapus seluruh rekap data hasil ujian?")) {
+        localStorage.removeItem(STORAGE_KEY);
+        renderAdminDashboard();
+        showToast("Seluruh data rekap berhasil direset.", "warning");
+      }
+    }
+
+    function exportToCSV() {
+      const results = getSavedResults();
+      if (results.length === 0) {
+        showToast("Tidak ada data untuk diekspor.", "warning");
+        return;
+      }
+
+      const headers = ["Nama", "NISN/No Ujian", "Mata Pelajaran", "Benar", "Salah", "Nilai", "Pelanggaran", "Waktu Selesai"];
+      const rows = results.map((r) => [
+        r.name,
+        r.id,
+        r.subject,
+        r.correct,
+        r.wrong,
+        r.score,
+        r.strikes,
+        r.finishedAt
+      ]);
+
+      const csvContent =
+        "data:text/csv;charset=utf-8," +
+        [headers, ...rows]
+          .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+          .join("\n");
+
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `rekap_cbt_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("File CSV berhasil diunduh.", "success");
+    }
+
+    function printReport() {
+      document.body.classList.add("admin-printing");
+      window.print();
+      setTimeout(() => document.body.classList.remove("admin-printing"), 500);
+    }
+
+    function formatClock(dateObj) {
+      return dateObj.toTimeString().slice(0, 8);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
